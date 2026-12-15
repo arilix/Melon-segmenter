@@ -116,7 +116,10 @@ class DriveUploader {
         ..body = body
         ..followRedirects = false;
       var res = await http.Response.fromStream(await client.send(req).timeout(const Duration(minutes: 3)));
-      for (var i = 0; i < 5 && res.isRedirect; i++) {
+      // Not `res.isRedirect`: dart:io only counts 303 as a redirect for POST,
+      // and Apps Script answers with 302.
+      const redirects = {301, 302, 303, 307, 308};
+      for (var i = 0; i < 5 && redirects.contains(res.statusCode); i++) {
         final loc = res.headers['location'];
         if (loc == null) break;
         res = await client.get(Uri.parse(loc));
