@@ -18,23 +18,29 @@ flutter build apk --release --split-per-abi   # arm64-v8a is the one for modern 
 Install `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` on the phone (allow installs
 from unknown sources). Requires Android 8.0 (API 26) or later.
 
-## Google Drive setup (optional)
+## Google Drive upload
 
-The iOS client ID does not work on Android. In the same Google Cloud project:
+Uploads go to one shared Drive folder through a small Google Apps Script relay
+([`apps_script/Code.gs`](apps_script/Code.gs)), so every signed-in Google account
+lands in the same place. The app only asks for basic Google sign-in (name and email);
+it never asks for access to the user's own Drive.
 
-1. Enable the Drive API and configure the OAuth consent screen (add yourself as a test user).
-2. Create an **OAuth client ID of type Android** with package name `com.arilix.melon_segmenter`
-   and the SHA-1 of the key that signs the APK (`keytool -list -v -keystore ~/.android/debug.keystore`
-   for the debug key the release build currently uses).
-3. Create an **OAuth client ID of type Web application** and pass it at build time:
+1. Create an **OAuth client ID of type Android** (package `com.arilix.melon_segmenter` and the SHA-1 of the
+   signing key) and one of type **Web application** in the same Google Cloud project, and publish the
+   OAuth consent screen to *In production* so any account can sign in.
+2. Create an Apps Script project from `apps_script/Code.gs`, set `FOLDER_ID` and `CLIENT_ID` (the Web
+   client ID), and deploy it as a **Web app**: execute as *Me*, access *Anyone*. The script checks the
+   Google ID token on every request and records the uploader's email in `density_log.csv`.
+3. Pass the endpoints at build time (the defaults in `lib/config.dart` point at this project):
 
 ```bash
 flutter build apk --release --split-per-abi \
-  --dart-define=GOOGLE_SERVER_CLIENT_ID=<web-client-id>.apps.googleusercontent.com
+  --dart-define=GOOGLE_SERVER_CLIENT_ID=<web-client-id>.apps.googleusercontent.com \
+  --dart-define=UPLOAD_ENDPOINT=https://script.google.com/macros/s/<id>/exec
 ```
 
-Only the `drive.file` scope is requested. Without this setup the app still segments and analyzes;
-use "Continue without signing in".
+Without sign-in the app still segments and analyzes; use "Continue without signing in".
+Privacy policy: [`PRIVACY.md`](../PRIVACY.md).
 
 ## Models
 
