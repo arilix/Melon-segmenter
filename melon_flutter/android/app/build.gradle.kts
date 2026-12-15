@@ -6,6 +6,9 @@ plugins {
 }
 
 android {
+    // Keep native libraries compressed inside the APK (the ONNX runtime is ~14 MB per ABI).
+    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging { jniLibs { useLegacyPackaging = true } }
     namespace = "com.arilix.melon_segmenter"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
