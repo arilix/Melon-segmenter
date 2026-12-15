@@ -15,11 +15,13 @@
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.googleusercontent.apps.261093709190-v2q5hre2jc3lihntkd2slo6j61c101e6</string>
+				<string>com.googleusercontent.apps.742595593039-pjp8brvfate0gvemucrkdkgqs7fcdk7k</string>
 			</array>
 		</dict>
 	</array>
+	<key>GIDServerClientID</key>
+	<string>742595593039-vb78tud004lfu27sc1vl9urghs86ujat.apps.googleusercontent.com</string>
 	<key>GIDClientID</key>
-	<string>261093709190-v2q5hre2jc3lihntkd2slo6j61c101e6.apps.googleusercontent.com</string>
+	<string>742595593039-pjp8brvfate0gvemucrkdkgqs7fcdk7k.apps.googleusercontent.com</string>
 </dict>
 </plist>

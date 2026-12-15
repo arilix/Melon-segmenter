@@ -96,7 +96,7 @@ An Android version built with Flutter lives in [`melon_flutter/`](melon_flutter/
 | `Melon_Segmenter-android-x86_64.apk` | Emulators |
 | `Melon_Segmenter.ipa` | iPhone / iPad (unsigned, for sideloading) |
 
-Google Drive upload on Android needs its own OAuth clients; see [`melon_flutter/README.md`](melon_flutter/README.md).
+Android uses the same shared-folder upload; see [`melon_flutter/README.md`](melon_flutter/README.md).
 
 ## Requirements
 
@@ -180,31 +180,38 @@ xcodebuild test \
   -destination 'platform=iOS Simulator,name=<your simulator name>'
 ```
 
-## Setting up Google Drive upload (optional)
+## Google Drive upload
 
-The segmentation and analysis work without any Google account. Upload needs your own Google Cloud OAuth client, because the client ID in `Info.plist` is tied to the original author's Google Cloud project and bundle identifier.
+Uploads from every signed-in Google account go into one shared Drive folder through a small
+Google Apps Script relay ([`melon_flutter/apps_script/Code.gs`](melon_flutter/apps_script/Code.gs)).
+The app only asks for basic Google sign-in (name and email); it never asks for access to the user's own Drive.
+The relay checks the Google ID token on each request and records the uploader's email in `density_log.csv`.
 
-1. Open the [Google Cloud Console](https://console.cloud.google.com/) and create a project (or pick an existing one).
-2. Enable the **Google Drive API** for that project.
-3. Configure the **OAuth consent screen**. While the app is in *Testing* status, add your own Google account under **Test users**. Without this step, Google signs you in without granting Drive access, and the app shows an error about the Drive scope.
-4. Create an **OAuth client ID** of type **iOS**, and enter your bundle identifier from the installation steps.
-5. In [`Melon_Segmenter/Info.plist`](Melon_Segmenter/Info.plist), replace both values with your own:
-   - `GIDClientID` → `<your-client-id>.apps.googleusercontent.com`
-   - the entry under `CFBundleURLTypes` → `com.googleusercontent.apps.<your-client-id>` (the reversed client ID)
-6. Run the app again, finish an analysis, and press **Upload All**. Sign in when prompted.
+To use your own project:
 
-The app only requests the `drive.file` scope, which limits it to files that the app itself creates. Uploads are organized like this:
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and configure the **OAuth consent screen**
+   (publish it to *In production* so any account can sign in).
+2. Create an **OAuth client ID** of type **iOS** with your bundle identifier, and one of type **Web application**.
+3. In [`Melon_Segmenter/Info.plist`](Melon_Segmenter/Info.plist), set:
+   - `GIDClientID` → the iOS client ID
+   - the entry under `CFBundleURLTypes` → `com.googleusercontent.apps.<ios-client-id>` (the reversed client ID)
+   - `GIDServerClientID` → the Web client ID (the ID token is issued for it)
+4. Deploy `Code.gs` as an Apps Script **Web app** (execute as *Me*, access *Anyone*) with `FOLDER_ID` and `CLIENT_ID`
+   (the Web client ID) set, then put its `/exec` URL in `GoogleDriveUploader.uploadEndpoint`.
+
+Uploads are organized like this:
 
 ```
-My Drive/
-└── Melon Segmenter/
-    ├── density_log.csv            one row appended per upload
-    └── 26_10_2026/                dd_MM_yyyy
-        ├── melon-001-original.png
-        ├── melon-001-segmented.png
-        ├── melon-001-gng.png
-        └── melon-001-metrics.json
+Shared folder/
+├── density_log.csv                one row appended per upload (last column: uploader_email)
+└── 26_10_2026/                    dd_MM_yyyy
+    ├── melon-001-original.png
+    ├── melon-001-segmented.png
+    ├── melon-001-gng.png
+    └── melon-001-metrics.json
 ```
+
+See [`PRIVACY.md`](PRIVACY.md) for what is collected.
 
 ## Project structure
 
