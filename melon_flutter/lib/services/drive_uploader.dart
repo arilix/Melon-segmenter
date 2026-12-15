@@ -34,44 +34,57 @@ class DriveUploader {
     required DateTime capturedAt,
     required Uint8List originalPng,
     required Uint8List segmentedPng,
-    required Uint8List visualizationPng,
-    required NetDensityMetrics metrics,
+    required List<PolarityUpload> results,
   }) async {
+    if (results.isEmpty) throw DriveException('Nothing to upload: neither polarity produced a result.');
     final index = captureIndex.trim();
     final prefix = 'melon-$index-HST$hst-${DateFormat("yyyyMMdd'T'HHmmss").format(capturedAt)}';
     final timestamp = DateFormat('dd_MM_yyyy HH:mm:ss').format(capturedAt);
-    final m = metrics;
-    final json = const JsonEncoder.withIndent('  ').convert({
-      'captureIndex': index,
-      'hst': hst,
-      'date': timestamp,
-      'uploadedAt': DateTime.now().toUtc().toIso8601String(),
-      'polarity': m.invertPolarity ? 'light' : 'dark',
-      'nodeCount': m.nodeCount,
-      'prunedEdgeCount': m.prunedEdgeCount,
-      'roiAreaPx': m.roiAreaPx,
-      'branchDensity': m.branchDensity,
-      'lengthDensity': m.lengthDensity,
-      'dataFractionOfROI': m.dataFractionOfROI,
-      'strokeWidthPx': m.strokeWidthPx,
-      'dEq': m.dEq,
-      'meanL': m.meanL,
-      'meanA': m.meanA,
-      'meanB': m.meanB,
-    });
     String b64(Uint8List d) => base64Encode(d);
+    final files = <Map<String, String>>[
+      {'name': '$prefix-original.png', 'mime': 'image/png', 'dataBase64': b64(originalPng)},
+      {'name': '$prefix-segmented.png', 'mime': 'image/png', 'dataBase64': b64(segmentedPng)},
+    ];
+    // One row and one set of files per polarity: light and dark are kept apart.
+    final rows = <List<Object>>[];
+    for (final r in results) {
+      final m = r.metrics;
+      final json = const JsonEncoder.withIndent('  ').convert({
+        'captureIndex': index,
+        'hst': hst,
+        'date': timestamp,
+        'uploadedAt': DateTime.now().toUtc().toIso8601String(),
+        'polarity': r.name,
+        'nodeCount': m.nodeCount,
+        'prunedEdgeCount': m.prunedEdgeCount,
+        'roiAreaPx': m.roiAreaPx,
+        'branchDensity': m.branchDensity,
+        'lengthDensity': m.lengthDensity,
+        'dataFractionOfROI': m.dataFractionOfROI,
+        'strokeWidthPx': m.strokeWidthPx,
+        'dEq': m.dEq,
+        'meanL': m.meanL,
+        'meanA': m.meanA,
+        'meanB': m.meanB,
+      });
+      files
+        ..add({'name': '$prefix-${r.name}-gng.png', 'mime': 'image/png', 'dataBase64': b64(r.overlayPng)})
+        ..add({
+          'name': '$prefix-${r.name}-metrics.json',
+          'mime': 'application/json',
+          'dataBase64': b64(Uint8List.fromList(utf8.encode(json)))
+        });
+      rows.add([
+        index, timestamp, r.name, m.nodeCount, m.prunedEdgeCount, m.roiAreaPx,
+        m.branchDensity, m.lengthDensity, m.dataFractionOfROI, m.strokeWidthPx, m.dEq, m.meanL, m.meanA, m.meanB, hst,
+      ]);
+    }
     final payload = <String, dynamic>{
       'dateFolder': DateFormat('dd_MM_yyyy').format(capturedAt),
-      'files': [
-        {'name': '$prefix-original.png', 'mime': 'image/png', 'dataBase64': b64(originalPng)},
-        {'name': '$prefix-segmented.png', 'mime': 'image/png', 'dataBase64': b64(segmentedPng)},
-        {'name': '$prefix-gng.png', 'mime': 'image/png', 'dataBase64': b64(visualizationPng)},
-        {'name': '$prefix-metrics.json', 'mime': 'application/json', 'dataBase64': b64(Uint8List.fromList(utf8.encode(json)))},
-      ],
-      'row': [
-        index, timestamp, m.invertPolarity ? 'light' : 'dark', m.nodeCount, m.prunedEdgeCount, m.roiAreaPx,
-        m.branchDensity, m.lengthDensity, m.dataFractionOfROI, m.strokeWidthPx, m.dEq, m.meanL, m.meanA, m.meanB, hst,
-      ],
+      'files': files,
+      'rows': rows,
+      // Older relay versions only read `row`; they log the first (light) row.
+      'row': rows.first,
     };
 
     try {

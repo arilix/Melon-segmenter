@@ -24,7 +24,10 @@ function doPost(e) {
 
     if (!/^\d{2}_\d{2}_\d{4}$/.test(req.dateFolder || '')) throw new Error('bad dateFolder');
     if (!req.files || !req.files.length || req.files.length > MAX_FILES) throw new Error('bad files');
-    if (!req.row || req.row.length !== 15) throw new Error('bad row');
+    // One CSV row per polarity (light, dark); a single legacy `row` is still accepted.
+    const rows = req.rows || (req.row ? [req.row] : []);
+    if (!rows.length || rows.length > 4) throw new Error('bad rows');
+    rows.forEach(function (r) { if (!r || r.length !== 15) throw new Error('bad row'); });
 
     const root = DriveApp.getFolderById(FOLDER_ID);
     const dateFolder = getOrCreateFolder_(root, req.dateFolder);
@@ -33,7 +36,7 @@ function doPost(e) {
       const mime = ['image/png', 'application/json'].indexOf(f.mime) >= 0 ? f.mime : 'application/octet-stream';
       dateFolder.createFile(Utilities.newBlob(Utilities.base64Decode(f.dataBase64), mime, name));
     });
-    appendLog_(root, req.row.concat([email]));
+    appendLog_(root, rows.map(function (r) { return r.concat([email]); }));
     return out_({ ok: true });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -63,11 +66,11 @@ function csv_(v) {
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
-function appendLog_(root, values) {
+function appendLog_(root, rowsValues) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const row = values.map(csv_).join(',') + '\n';
+    const row = rowsValues.map(function (values) { return values.map(csv_).join(',') + '\n'; }).join('');
     const it = root.getFilesByName(LOG_NAME);
     if (it.hasNext()) {
       const file = it.next();

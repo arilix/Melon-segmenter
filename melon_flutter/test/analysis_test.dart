@@ -4,8 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:melon_segmenter/analysis/net_density_analyzer.dart';
 import 'package:melon_segmenter/models.dart';
 
-/// A 400px disk, optionally with a dark grid pattern (the "net") on a light skin.
-Uint8List disk({required bool grid}) {
+/// A 400px disk, optionally with a grid pattern (the "net"): dark on a light
+/// skin by default, or light on a dark skin with [lightNet].
+Uint8List disk({required bool grid, bool lightNet = false}) {
   const size = 400;
   final px = Uint8List(size * size * 4);
   for (var y = 0; y < size; y++) {
@@ -13,7 +14,7 @@ Uint8List disk({required bool grid}) {
       final dx = x - size / 2, dy = y - size / 2;
       if (dx * dx + dy * dy > 190 * 190) continue;
       final line = grid && (x % 20 < 3 || y % 20 < 3);
-      final v = line ? 60 : 200;
+      final v = lightNet ? (line ? 200 : 60) : (line ? 60 : 200);
       final o = (y * size + x) * 4;
       px[o] = v;
       px[o + 1] = v;
@@ -34,6 +35,18 @@ void main() {
     expect(a.$1.branchDensity, b.$1.branchDensity);
     expect(a.$1.lengthDensity, b.$1.lengthDensity);
     expect(a.$1.nodeCount, b.$1.nodeCount);
+  });
+
+  test('light and dark polarities are analyzed separately', () async {
+    // Dark grid on a light skin: the "dark" run sees the net (a thin share of the ROI).
+    final dark = await NetDensityAnalyzer.analyze(rgba: disk(grid: true), width: 400, height: 400, invertPolarity: false);
+    expect(dark.$1.invertPolarity, isFalse);
+    expect(dark.$1.dataFractionOfROI, inInclusiveRange(0.05, 0.6));
+    // Light grid on a dark skin: the "light" run sees the net.
+    final light = await NetDensityAnalyzer.analyze(
+        rgba: disk(grid: true, lightNet: true), width: 400, height: 400, invertPolarity: true);
+    expect(light.$1.invertPolarity, isTrue);
+    expect(light.$1.dataFractionOfROI, inInclusiveRange(0.05, 0.6));
   });
 
   test('a plain disk has no net', () async {

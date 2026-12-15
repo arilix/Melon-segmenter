@@ -21,6 +21,15 @@ enum GoogleDriveUploaderError: LocalizedError {
     }
 }
 
+/// One polarity's result, ready to upload. `invert` true = net lighter than
+/// the skin ("light"); false = net darker than the skin ("dark").
+struct PolarityUpload {
+    let invert: Bool
+    let metrics: NetDensityMetrics
+    let overlay: UIImage
+    var name: String { invert ? "light" : "dark" }
+}
+
 /// Sends a capture's artifacts (original photo, segmented cutout, GNG
 /// visualization, metrics JSON) plus one CSV row to an Apps Script relay, which
 /// writes them into the shared Drive folder. The user's Google ID token
@@ -41,14 +50,16 @@ final class GoogleDriveUploader {
         capturedAt: Date,
         originalPNGData: Data,
         segmentedPNGData: Data,
-        visualizationPNGData: Data,
-        metrics: NetDensityMetrics,
+        results: [PolarityUpload],
         presentingViewController: UIViewController
     ) async throws {
+        guard !results.isEmpty else {
+            throw GoogleDriveUploaderError.uploadFailed(
+                statusCode: -1, message: "Nothing to upload: neither polarity produced a result.")
+        }
         let payload = try Self.makePayload(
             captureIndex: captureIndex, hst: hst, capturedAt: capturedAt,
-            originalPNGData: originalPNGData, segmentedPNGData: segmentedPNGData,
-            visualizationPNGData: visualizationPNGData, metrics: metrics
+            originalPNGData: originalPNGData, segmentedPNGData: segmentedPNGData, results: results
         )
 
         do {
@@ -80,51 +91,61 @@ final class GoogleDriveUploader {
         capturedAt: Date,
         originalPNGData: Data,
         segmentedPNGData: Data,
-        visualizationPNGData: Data,
-        metrics m: NetDensityMetrics
+        results: [PolarityUpload]
     ) throws -> [String: Any] {
         let index = captureIndex.trimmingCharacters(in: .whitespacesAndNewlines)
         let timestamp = format(capturedAt, "dd_MM_yyyy HH:mm:ss")
         let prefix = "melon-\(index)-HST\(hst)-\(format(capturedAt, "yyyyMMdd'T'HHmmss"))"
-        let polarity = m.invertPolarity ? "light" : "dark"
-
-        let metricsJSON: [String: Any] = [
-            "captureIndex": index,
-            "hst": hst,
-            "date": timestamp,
-            "uploadedAt": ISO8601DateFormatter().string(from: Date()),
-            "polarity": polarity,
-            "nodeCount": m.nodeCount,
-            "prunedEdgeCount": m.prunedEdgeCount,
-            "roiAreaPx": m.roiAreaPx,
-            "branchDensity": m.branchDensity,
-            "lengthDensity": m.lengthDensity,
-            "dataFractionOfROI": m.dataFractionOfROI,
-            "strokeWidthPx": m.strokeWidthPx,
-            "dEq": m.dEq,
-            "meanL": m.meanL,
-            "meanA": m.meanA,
-            "meanB": m.meanB,
-        ]
-        let metricsData = try JSONSerialization.data(withJSONObject: metricsJSON, options: [.prettyPrinted])
 
         func file(_ name: String, _ mime: String, _ data: Data) -> [String: Any] {
             ["name": name, "mime": mime, "dataBase64": data.base64EncodedString()]
         }
-        // Same column order as density_log.csv (the relay appends uploader_email).
-        let row: [Any] = [
-            index, timestamp, polarity, m.nodeCount, m.prunedEdgeCount, m.roiAreaPx, m.branchDensity,
-            m.lengthDensity, m.dataFractionOfROI, m.strokeWidthPx, m.dEq, m.meanL, m.meanA, m.meanB, hst,
+
+        var files: [[String: Any]] = [
+            file("\(prefix)-original.png", "image/png", originalPNGData),
+            file("\(prefix)-segmented.png", "image/png", segmentedPNGData),
         ]
+        // One row and one set of files per polarity: light and dark are kept apart.
+        var rows: [[Any]] = []
+        for r in results {
+            let m = r.metrics
+            let metricsJSON: [String: Any] = [
+                "captureIndex": index,
+                "hst": hst,
+                "date": timestamp,
+                "uploadedAt": ISO8601DateFormatter().string(from: Date()),
+                "polarity": r.name,
+                "nodeCount": m.nodeCount,
+                "prunedEdgeCount": m.prunedEdgeCount,
+                "roiAreaPx": m.roiAreaPx,
+                "branchDensity": m.branchDensity,
+                "lengthDensity": m.lengthDensity,
+                "dataFractionOfROI": m.dataFractionOfROI,
+                "strokeWidthPx": m.strokeWidthPx,
+                "dEq": m.dEq,
+                "meanL": m.meanL,
+                "meanA": m.meanA,
+                "meanB": m.meanB,
+            ]
+            let metricsData = try JSONSerialization.data(withJSONObject: metricsJSON, options: [.prettyPrinted])
+            guard let overlayData = r.overlay.pngData() else {
+                throw GoogleDriveUploaderError.uploadFailed(
+                    statusCode: -1, message: "Failed to create the \(r.name) overlay image.")
+            }
+            files.append(file("\(prefix)-\(r.name)-gng.png", "image/png", overlayData))
+            files.append(file("\(prefix)-\(r.name)-metrics.json", "application/json", metricsData))
+            // Same column order as density_log.csv (the relay appends uploader_email).
+            rows.append([
+                index, timestamp, r.name, m.nodeCount, m.prunedEdgeCount, m.roiAreaPx, m.branchDensity,
+                m.lengthDensity, m.dataFractionOfROI, m.strokeWidthPx, m.dEq, m.meanL, m.meanA, m.meanB, hst,
+            ])
+        }
         return [
             "dateFolder": format(capturedAt, "dd_MM_yyyy"),
-            "files": [
-                file("\(prefix)-original.png", "image/png", originalPNGData),
-                file("\(prefix)-segmented.png", "image/png", segmentedPNGData),
-                file("\(prefix)-gng.png", "image/png", visualizationPNGData),
-                file("\(prefix)-metrics.json", "application/json", metricsData),
-            ],
-            "row": row,
+            "files": files,
+            "rows": rows,
+            // Older relay versions only read `row`; they log the first (light) row.
+            "row": rows[0],
         ]
     }
 

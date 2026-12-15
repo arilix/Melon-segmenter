@@ -102,7 +102,7 @@ class _ProcessingFlowState extends State<ProcessingFlow> {
     super.dispose();
   }
 
-  Future<void> _upload(NetDensityMetrics metrics, Uint8List segmentedPng, Uint8List overlayPng) async {
+  Future<void> _upload(List<PolarityUpload> results, Uint8List segmentedPng) async {
     final auth = context.read<AuthManager>();
     final user = auth.user;
     if (user == null) {
@@ -121,8 +121,7 @@ class _ProcessingFlowState extends State<ProcessingFlow> {
         capturedAt: widget.capturedAt,
         originalPng: original,
         segmentedPng: segmentedPng,
-        visualizationPng: overlayPng,
-        metrics: metrics,
+        results: results,
       );
       if (mounted) setState(() => _stage = _Stage.success);
     } catch (e) {
