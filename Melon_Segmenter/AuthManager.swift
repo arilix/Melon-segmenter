@@ -3,8 +3,9 @@ import UIKit
 import GoogleSignIn
 
 /// Google sign-in state for the whole app. The user signs in once at launch
-/// (with the Drive scope), and uploads later reuse that session. Google
-/// Sign-In keeps the tokens in the iOS Keychain.
+/// (basic profile only), and uploads later reuse that session, sending the
+/// Google ID token to the upload relay. Google Sign-In keeps the tokens in
+/// the iOS Keychain.
 @MainActor
 final class AuthManager: ObservableObject {
     @Published private(set) var user: GIDGoogleUser?
@@ -14,17 +15,12 @@ final class AuthManager: ObservableObject {
 
     var email: String? { user?.profile?.email }
 
-    private func hasDriveScope(_ user: GIDGoogleUser) -> Bool {
-        user.grantedScopes?.contains(GoogleDriveUploader.driveFileScope) == true
-    }
-
-    /// Restores the previous session, if any. A session that predates the
-    /// Drive scope is treated as signed out so the user is asked again.
+    /// Restores the previous session, if any.
     func restore() async {
         defer { isRestoring = false }
         do {
             let restored = try await GIDSignIn.sharedInstance.restorePreviousSignIn()
-            user = hasDriveScope(restored) ? restored : nil
+            user = restored
         } catch {
             user = nil
         }
@@ -44,13 +40,8 @@ final class AuthManager: ObservableObject {
             let result = try await GIDSignIn.sharedInstance.signIn(
                 withPresenting: presenter,
                 hint: nil,
-                additionalScopes: [GoogleDriveUploader.driveFileScope]
+                additionalScopes: []
             )
-            guard hasDriveScope(result.user) else {
-                GIDSignIn.sharedInstance.signOut()
-                errorMessage = GoogleDriveUploaderError.driveScopeNotGranted.localizedDescription
-                return
-            }
             user = result.user
         } catch {
             let nsError = error as NSError
