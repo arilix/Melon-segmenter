@@ -28,6 +28,14 @@ android {
         versionName = flutter.versionName
     }
 
+    // Compress the native libraries inside the APK (onnxruntime, flutter, app):
+    // a much smaller download, at the cost of the system extracting them on install.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             // Signed with the debug key so the APK can be sideloaded as-is.
