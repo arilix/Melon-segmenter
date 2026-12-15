@@ -5,7 +5,7 @@ Android port of the iOS app in the parent repository. It cuts a melon out of a p
 DBL-GNG. Results can be uploaded to your own Google Drive.
 
 Same features as the iOS version: melon library with HST, capture schedule and reminders, kept
-photos and a processing queue, six-panel analysis with thickness sliders, polarity toggle, and
+photos and a processing queue, six-panel analysis with thickness sliders, light and dark net analyzed separately, and
 Drive upload with `density_log.csv`.
 
 ## Build

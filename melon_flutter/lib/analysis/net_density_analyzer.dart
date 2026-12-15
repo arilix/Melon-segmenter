@@ -28,6 +28,16 @@ class NetDensityMetrics {
   });
 }
 
+/// One polarity's result, ready to upload. `invert` true = net lighter than
+/// the skin ("light"); false = net darker than the skin ("dark").
+class PolarityUpload {
+  final bool invert;
+  final NetDensityMetrics metrics;
+  final Uint8List overlayPng;
+  const PolarityUpload({required this.invert, required this.metrics, required this.overlayPng});
+  String get name => invert ? 'light' : 'dark';
+}
+
 /// Everything the result screen needs; all buffers are width*height long
 /// (rgba is 4x) and safe to send between isolates.
 class NetDensityVisualization {

@@ -69,8 +69,8 @@ struct ProcessingFlowView: View {
                         GNGResultView(
                             originalImage: original,
                             segmentedImage: segmented,
-                            onUpload: { metrics, visualization in
-                                upload(original: original, segmented: segmented, visualization: visualization, metrics: metrics)
+                            onUpload: { results in
+                                upload(original: original, segmented: segmented, results: results)
                             },
                             onRetake: { onClose(false) }
                         )
@@ -185,14 +185,13 @@ struct ProcessingFlowView: View {
         .padding(.bottom, 24)
     }
 
-    private func upload(original: UIImage, segmented: UIImage, visualization: UIImage, metrics: NetDensityMetrics) {
+    private func upload(original: UIImage, segmented: UIImage, results: [PolarityUpload]) {
         guard let presentingVC = UIApplication.shared.keyWindowRootViewController else {
             stage = .failure("Couldn't find a view to present Google sign-in.")
             return
         }
         guard let originalData = original.pngData(),
-              let segmentedData = segmented.pngData(),
-              let visualizationData = visualization.pngData() else {
+              let segmentedData = segmented.pngData() else {
             stage = .failure("Failed to create PNG data from the result.")
             return
         }
@@ -207,8 +206,7 @@ struct ProcessingFlowView: View {
                     capturedAt: capturedAt,
                     originalPNGData: originalData,
                     segmentedPNGData: segmentedData,
-                    visualizationPNGData: visualizationData,
-                    metrics: metrics,
+                    results: results,
                     presentingViewController: presentingVC
                 )
                 stage = .success

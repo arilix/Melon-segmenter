@@ -39,7 +39,7 @@ Everything runs on the device: the segmentation uses [MobileSAM](https://github.
 <table>
   <tr>
     <td align="center"><img src="docs/images/ipad-01-analysis.jpg" width="440" alt="Six-panel analysis with binary thickness slider"><br><sub><b>Six-panel analysis</b><br>Per-panel thickness slider for the binary net mask (panel 4).</sub></td>
-    <td align="center"><img src="docs/images/ipad-02-gng.jpg" width="440" alt="GNG overlay with edge thickness slider"><br><sub><b>GNG overlay</b><br>Edge thickness slider for the pruned GNG graph (panel 5) and the polarity toggle.</sub></td>
+    <td align="center"><img src="docs/images/ipad-02-gng.jpg" width="440" alt="GNG overlay with edge thickness slider"><br><sub><b>GNG overlay</b><br>Edge thickness slider for the pruned GNG graph (panel 5). The screenshot predates the light/dark split.</sub></td>
   </tr>
 </table>
 
@@ -51,7 +51,7 @@ The iPhone screenshots above were taken in the iOS 27 Simulator with the sample 
 - **Scale-independent net analysis.** The cutout is normalized to a fixed equivalent diameter, so photos taken at different distances or resolutions produce comparable numbers.
 - **Visual debugging.** The result screen shows every processing stage: segmentation, grayscale, Gaussian blur, binary "net" mask, and the pruned GNG graph.
 - **Reproducible results.** Sampling uses a seeded random number generator, so the same image always gives the same metrics.
-- **Light or dark net.** A toggle switches the threshold polarity for melons whose net is lighter than the skin (typical for many netted melons) or darker.
+- **Light and dark net, analyzed separately.** Every photo is analyzed twice in one run: once for a net lighter than the skin and once for a net darker than the skin. The two results are shown and uploaded side by side (never merged), so there is no polarity setting to switch.
 - **Melon library.** Add the melons you track with an ID and their HST (days after planting); the HST counts up automatically, and the list can be reordered.
 - **Capture schedule and reminders.** One schedule for all melons (days of the week or every N days) with a daily reminder time, plus a banner on capture days.
 - **Kept photos and processing queue.** Photos are stored inside the app and can be processed later, one by one or all at once. They are deleted after a successful upload.
@@ -83,7 +83,7 @@ Photo ──► MobileSAM (tap prompt) ──► Cutout ──► Normalize ─�
 
 The app also reports the GNG node count and the number of pruned edges.
 
-> **Comparing results.** Only compare metrics that were produced with the same polarity setting ("Net is lighter than skin" on or off). The polarity is stored with every upload, so you can filter on it later.
+> **Comparing results.** Light and dark results are different measurements. Compare light with light and dark with dark; each upload writes one `density_log.csv` row per polarity, with the polarity in the `polarity` column (`light` or `dark`).
 
 ## Android
 
@@ -164,7 +164,7 @@ You can also drag any image file onto the Simulator window.
    - use a plain background that contrasts with the melon,
    - keep the net in sharp focus.
 3. **Tap the melon once.** MobileSAM creates the cutout. If the mask is not right, press **Try Again** and tap a different spot, or press **Retake**.
-4. Press **Analyze Net.** Check the six panels. If the binary mask (panel 4) highlights the skin instead of the net, switch **Net is lighter than skin** on or off; the analysis re-runs immediately and the setting is remembered.
+4. Press **Analyze Net.** Check the six panels. Both the **Light net** and **Dark net** sections are shown. If the binary mask (panel 4) of one section highlights the skin instead of the net, that polarity does not describe this melon; use the other section's result.
 5. Press **Upload All** to send the results to Google Drive (optional, see below), or **Retake** to start over.
 
 ## Running the tests
@@ -249,13 +249,13 @@ Melon_Segmenter/
 | Xcode cannot resolve packages | Check your internet connection, then choose **File ▸ Packages ▸ Reset Package Caches** and **Resolve Package Versions**. |
 | You want to use **Take Photo** in the Simulator | The Simulator has no camera, so use **Choose from Library** instead (see [Try it without a melon](#try-it-without-a-melon)). |
 | *"Segmentation failed"* | Make sure the two `.mlpackage` folders in `Melon_Segmenter/` are present and part of the app target. Tap directly on the melon, not on the background. |
-| *"Not enough net texture was detected to analyze."* | Toggle **Net is lighter than skin**, retake the photo with the melon larger in the frame and in sharper focus, or check that the cutout covers the melon. |
+| *"Not enough net texture was detected to analyze."* | Check which polarity section shows a result, retake the photo with the melon larger in the frame and in sharper focus, or check that the cutout covers the melon. |
 | *"Google didn't grant Drive access for this account."* | Enable the Drive API and add your account as a test user on the OAuth consent screen (see [Google Drive setup](#setting-up-google-drive-upload-optional)). |
 | Google Sign-In cannot return to the app | The URL scheme in `Info.plist` must be the reversed client ID that matches `GIDClientID`. |
 
 ## Known limitations
 
-- The metrics have **not** been validated against ground-truth ripeness labels, and they depend on lighting, focus, and the polarity setting.
+- The metrics have **not** been validated against ground-truth ripeness labels, and they depend on lighting, focus, and which polarity (light or dark net) matches the melon.
 - The analysis works on a single flat 2-D cutout and normalizes it by its equivalent circular diameter. Net near the edge of the melon is foreshortened in the photo, which the metrics do not correct for.
 - The numbers in the screenshots come from a single sample photo and are only an illustration.
 

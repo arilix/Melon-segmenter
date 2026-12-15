@@ -1,27 +1,43 @@
 import SwiftUI
 
 /// Runs the area-normalized net-density analysis on a segmented melon
-/// cutout, then shows the 6-panel debug breakdown (segmentation, grayscale,
-/// blur, binary data mask, pruned GNG graph, metrics summary) with an
-/// upload action. Mirrors `SegmentationView`'s self-contained async-stage
-/// pattern.
+/// cutout, then shows the breakdown: segmentation, grayscale and blur once,
+/// then binary data mask, pruned GNG graph and metrics twice: once for a net
+/// lighter than the skin ("light") and once for a net darker than the skin
+/// ("dark"). Both run on every photo, independently; neither is a setting and
+/// the results are never merged. Mirrors `SegmentationView`'s self-contained
+/// async-stage pattern.
 struct GNGResultView: View {
     let originalImage: UIImage
     let segmentedImage: UIImage
-    var onUpload: (NetDensityMetrics, UIImage) -> Void
+    var onUpload: ([PolarityUpload]) -> Void
     var onRetake: () -> Void
 
-    @AppStorage("melon.invertPolarity") private var invertPolarity = false
     @AppStorage("melon.edgeThicknessScale") private var edgeThickness = 1.0
     @AppStorage("melon.dataThickness") private var dataThickness = 0.0
 
     @State private var isAnalyzing = true
     @State private var errorMessage: String?
-    @State private var metrics: NetDensityMetrics?
-    @State private var visualization: NetDensityVisualization?
-    @State private var gngOverlay: UIImage?
-    @State private var binaryImage: UIImage?
+    @State private var states = [PolarityState(invert: true), PolarityState(invert: false)]
     @State private var selectedPanel: Int? = 5
+
+    /// One polarity's analysis output and its rendered panels.
+    private struct PolarityState {
+        let invert: Bool
+        var metrics: NetDensityMetrics?
+        var visualization: NetDensityVisualization?
+        var error: String?
+        var gngOverlay: UIImage?
+        var binaryImage: UIImage?
+
+        var ok: Bool { metrics != nil && visualization != nil }
+        var title: String { invert ? "Light net (lighter than skin)" : "Dark net (darker than skin)" }
+    }
+
+    /// Segmentation, grayscale and blur do not depend on the polarity.
+    private var shared: NetDensityVisualization? {
+        states.first(where: { $0.ok })?.visualization
+    }
 
     private let columns = [
         GridItem(.flexible(), spacing: 8),
@@ -58,26 +74,20 @@ struct GNGResultView: View {
                     Label("Back", systemImage: "chevron.left")
                 }
                 .buttonStyle(MelonSecondaryButtonStyle())
-            } else if let metrics, let visualization {
+            } else if let shared {
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 10) {
-                        imagePanel(number: 1, title: "Segmentation", image: visualization.segmentation)
-                        imagePanel(number: 2, title: "Grayscale", image: visualization.grayscale)
-                        imagePanel(number: 3, title: "Gaussian blur", image: visualization.blur)
-                        imagePanel(number: 4, title: "Binary = graph data", image: binaryImage ?? visualization.binary)
-                        imagePanel(number: 5, title: "GNG (pruned)", image: gngOverlay ?? visualization.graphBase)
-                        metricsPanel(metrics)
+                        imagePanel(number: 1, title: "Segmentation", image: shared.segmentation)
+                        imagePanel(number: 2, title: "Grayscale", image: shared.grayscale)
+                        imagePanel(number: 3, title: "Gaussian blur", image: shared.blur)
                     }
                     .padding(.vertical, 4)
 
-                    thicknessControl
-                        .padding(.top, 8)
+                    ForEach(states.indices, id: \.self) { i in
+                        polaritySection(states[i])
+                    }
 
-                    Toggle("Net is lighter than skin", isOn: $invertPolarity)
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.8))
-                        .tint(MelonTheme.accentTeal)
-                        .onChange(of: invertPolarity) { _, _ in rerun() }
+                    thicknessControl
                         .padding(.top, 8)
                 }
                 .layoutPriority(1)
@@ -91,7 +101,7 @@ struct GNGResultView: View {
                     .buttonStyle(MelonSecondaryButtonStyle())
 
                     Button {
-                        onUpload(metrics, gngOverlay ?? visualization.graphBase)
+                        onUpload(uploadItems())
                     } label: {
                         Label("Upload All", systemImage: "icloud.and.arrow.up.fill")
                     }
@@ -102,6 +112,39 @@ struct GNGResultView: View {
         .padding(.bottom, 8)
         .task {
             await runAnalysis()
+        }
+    }
+
+    @ViewBuilder
+    private func polaritySection(_ state: PolarityState) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(state.title)
+                .font(.subheadline.bold())
+                .foregroundStyle(MelonTheme.accentTeal)
+                .padding(.top, 12)
+            if let metrics = state.metrics, let visualization = state.visualization {
+                LazyVGrid(columns: columns, spacing: 10) {
+                    imagePanel(number: 4, title: "Binary = graph data", image: state.binaryImage ?? visualization.binary)
+                    imagePanel(number: 5, title: "GNG (pruned)", image: state.gngOverlay ?? visualization.graphBase)
+                    metricsPanel(metrics)
+                }
+            } else {
+                Text(state.error ?? "No result.")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func uploadItems() -> [PolarityUpload] {
+        states.compactMap { state in
+            guard let metrics = state.metrics, let visualization = state.visualization else { return nil }
+            return PolarityUpload(
+                invert: state.invert,
+                metrics: metrics,
+                overlay: state.gngOverlay ?? visualization.graphBase
+            )
         }
     }
 
@@ -206,29 +249,54 @@ struct GNGResultView: View {
     private func runAnalysis() async {
         isAnalyzing = true
         errorMessage = nil
-        do {
-            let result = try await NetDensityAnalyzer.analyze(segmentedImage: segmentedImage, invertPolarity: invertPolarity)
-            metrics = result.metrics
-            visualization = result.visualization
+
+        // Both polarities run on every photo, independently.
+        async let light = analyze(invert: true)
+        async let dark = analyze(invert: false)
+        let outcomes = await [light, dark]
+
+        var next = [PolarityState(invert: true), PolarityState(invert: false)]
+        for (i, outcome) in outcomes.enumerated() {
+            switch outcome {
+            case .success(let result):
+                next[i].metrics = result.metrics
+                next[i].visualization = result.visualization
+            case .failure(let error):
+                next[i].error = error.localizedDescription
+            }
+        }
+        states = next
+
+        if states.allSatisfy({ !$0.ok }) {
+            errorMessage = states
+                .map { "\($0.title): \($0.error ?? "analysis failed")" }
+                .joined(separator: "\n")
+        } else {
             redrawOverlay()
             redrawBinary()
-        } catch {
-            errorMessage = "Analysis failed: \(error.localizedDescription)"
         }
         isAnalyzing = false
     }
 
+    private func analyze(invert: Bool) async -> Result<(metrics: NetDensityMetrics, visualization: NetDensityVisualization), Error> {
+        do {
+            return .success(try await NetDensityAnalyzer.analyze(segmentedImage: segmentedImage, invertPolarity: invert))
+        } catch {
+            return .failure(error)
+        }
+    }
+
     private func redrawOverlay() {
-        guard let visualization else { return }
-        gngOverlay = NetDensityAnalyzer.renderGNGOverlay(visualization, thickness: CGFloat(edgeThickness))
+        for i in states.indices {
+            guard let visualization = states[i].visualization else { continue }
+            states[i].gngOverlay = NetDensityAnalyzer.renderGNGOverlay(visualization, thickness: CGFloat(edgeThickness))
+        }
     }
 
     private func redrawBinary() {
-        guard let visualization else { return }
-        binaryImage = NetDensityAnalyzer.renderBinary(visualization, radius: Int(dataThickness))
-    }
-
-    private func rerun() {
-        Task { await runAnalysis() }
+        for i in states.indices {
+            guard let visualization = states[i].visualization else { continue }
+            states[i].binaryImage = NetDensityAnalyzer.renderBinary(visualization, radius: Int(dataThickness))
+        }
     }
 }
