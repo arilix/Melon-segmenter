@@ -6,7 +6,7 @@
  * verifies it, then writes the files into FOLDER_ID (owned by the script owner),
  * so uploads from any Google account land in one folder.
  */
-const FOLDER_ID = '1kFoFrUduNlDQ6rhdu-YZgDt0ApvTP-WA';
+const FOLDER_ID = '1dQmguGawn065_uGyzSu-2cPyM_Bk91CH';
 const CLIENT_ID = '742595593039-vb78tud004lfu27sc1vl9urghs86ujat.apps.googleusercontent.com';
 const LOG_NAME = 'density_log.csv';
 const LOG_HEADER = 'capture_index,date,polarity,node_count,pruned_edge_count,roi_area_px,branch_density,length_density,' +
