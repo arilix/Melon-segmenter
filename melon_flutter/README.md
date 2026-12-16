@@ -61,3 +61,31 @@ resized to a 1024 px long side and pads it itself.
 ```bash
 flutter test
 ```
+
+## CI and releases
+
+`.github/workflows/ci.yml` runs on every pull request and on `main`: analyze, test and
+build the Android APKs, and build an unsigned iOS `.ipa`. The results are attached to
+the workflow run as artifacts.
+
+`.github/workflows/release.yml` runs when a tag `v*` is pushed and publishes signed APKs
+as a GitHub Release. It needs a release keystore, created once and backed up outside
+the repository:
+
+```sh
+keytool -genkeypair -v -keystore melon-release.jks -alias melon \
+  -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 melon-release.jks | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD
+gh secret set ANDROID_KEY_ALIAS      # melon
+gh secret set ANDROID_KEY_PASSWORD
+keytool -list -v -keystore melon-release.jks -alias melon | grep SHA1
+```
+
+Register that SHA-1 for package `com.arilix.melon_segmenter` as an Android OAuth client
+in Google Cloud, or Google sign-in fails. Switching from the debug key means existing
+installs must be uninstalled once.
+
+```sh
+git tag v1.1.0 && git push origin v1.1.0
+```

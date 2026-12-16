@@ -31,11 +31,26 @@ android {
         versionName = flutter.versionName
     }
 
+    // Release signing comes from the environment (set by the release workflow).
+    val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+
+    signingConfigs {
+        if (!keystorePath.isNullOrEmpty()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Signed with the debug key so the APK can be sideloaded as-is.
-            // Use your own keystore for anything you distribute.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without a release keystore the debug key is used, so that the
+            // APK can still be built and sideloaded locally.
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
 }
