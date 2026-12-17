@@ -266,6 +266,18 @@ Melon_Segmenter/
 - [DBL-GNG](https://github.com/CornerSiow/DBL-GNG) — the reference implementation that the Swift GNG is ported from.
 - [GoogleSignIn-iOS](https://github.com/google/GoogleSignIn-iOS) — Google sign-in (Apache-2.0).
 
+## Copyright registration
+
+Registered with the Directorate General of Intellectual Property, Ministry of Law of the Republic of Indonesia, as a computer program (*Surat Pencatatan Ciptaan*):
+
+| | |
+|---|---|
+| Title | Melon Segmenter (analisis Kerapatan Net Dan Warna Kulit Pada Melon Sagami) |
+| Registration number | 001615861 (application EC002026229287) |
+| Authors | Mohamad Yani, Arni Muarifah Amri et al. |
+| Copyright holder | Universitas Telkom |
+| First published | 12 November 2026, Surabaya |
+
 ## License
 
 Released under the [MIT License](LICENSE). The bundled and downloaded third-party components keep their own licenses (see [Acknowledgements](#acknowledgements)).
