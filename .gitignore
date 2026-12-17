@@ -23,3 +23,7 @@ xcuserdata/
 *.certSigningRequest
 GoogleService-Info.plist
 .env
+
+# Registration certificates: they list the home addresses of all authors
+HKI*.pdf
+*Pencatatan*.pdf
